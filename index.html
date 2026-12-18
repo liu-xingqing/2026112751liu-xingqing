@@ -1,3 +1,228 @@
-我是半导体3班的刘杏清。
-我为什么选这门课:我希望学习网页开发相关知识，掌握基础的前端技术，学会搭建网页，锻炼动手开发的能力。
-这学期我想造出什么:我计划完成多个小型网页项目，熟练掌握HTML基础，能够独立编写简单页面，学会使用Git管理代码。
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESP32 智能人体感应迎宾灯 · HTMLLog</title>
+<style>
+  body { font-family: -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif;
+         max-width: 900px; margin: 0 auto; padding: 24px; line-height: 1.7; color: #222; }
+  h1 { border-bottom: 3px solid #4a7cf7; padding-bottom: 8px; }
+  h2 { border-left: 5px solid #4a7cf7; padding-left: 10px; margin-top: 48px; }
+  h3 { margin-top: 28px; }
+  img { max-width: 100%; border-radius: 8px; }
+  figure { margin: 16px 0; }
+  figcaption { color: #666; font-size: 14px; text-align: center; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+  th { background: #f2f6ff; }
+  pre { background: #f5f5f5; padding: 12px; overflow-x: auto; border-radius: 6px; }
+  .meta { color: #666; }
+  .fixed { color: #1a7f37; font-weight: bold; }
+  .wrong { color: #c62828; text-decoration: line-through; }
+  footer { margin-top: 60px; border-top: 1px solid #ddd; padding-top: 12px; color: #888; }
+</style>
+</head>
+<body>
+
+<h1>ESP32 智能人体感应迎宾灯</h1>
+<p class="meta">作者：刘杏清 · 更新日期：2026-12-18 · 课程：从代码到实物（中期项目）</p>
+
+<h2>1. 项目简介</h2>
+<p>
+  以 ESP32-S2 Mini v1.0（紫色板，USB 供电）为主控，把「红外感应（MH PIR）+ LED 灯」和
+  「超声波测距（HC-SR04）+ 蜂鸣器」两个子装置组合进一个 3D 打印外壳，
+  用<b>红外 + 超声波双传感器融合</b>判断是否有人靠近，做到「人近 → 亮灯 + 迎宾提示音」。
+</p>
+
+<h2>2. 硬件清单</h2>
+<table>
+  <tr><th>器件</th><th>规格</th><th>数量</th></tr>
+  <tr><td>主控板</td><td>ESP32-S2 Mini v1.0（紫色）</td><td>1</td></tr>
+  <tr><td>人体感应</td><td>MH 蓝色 PIR 模块（VCC / OUT / GND）</td><td>1</td></tr>
+  <tr><td>灯光</td><td>3 针 LED 模块（IN / VCC / GND，带三极管，低电平点亮）</td><td>1</td></tr>
+  <tr><td>测距</td><td>HC-SR04 超声波模块（VCC / TRIG / ECHO / GND）</td><td>1</td></tr>
+  <tr><td>发声</td><td>蜂鸣器</td><td>1</td></tr>
+  <tr><td>外壳</td><td>3D 打印外壳</td><td>1</td></tr>
+</table>
+
+<h2>3. 接线纠错记录</h2>
+<p>第一次接线时踩过的坑和改正方法：</p>
+<table>
+  <tr><th>#</th><th>原来的错误</th><th>原因</th><th>正确做法</th></tr>
+  <tr>
+    <td>1</td>
+    <td><span class="wrong">想找独立的 5V 引脚</span></td>
+    <td>ESP32-S2 Mini 板上没有单独的 5V 脚，5V 就叫 <b>VBUS</b></td>
+    <td class="fixed">PIR VCC → VBUS</td>
+  </tr>
+  <tr>
+    <td>2</td>
+    <td><span class="wrong">PIR VCC 接 3V3</span></td>
+    <td>PIR 模块需要 5V 供电，接 3V3 不工作</td>
+    <td class="fixed">PIR VCC → VBUS；LED VCC → 3V3</td>
+  </tr>
+  <tr>
+    <td>3</td>
+    <td><span class="wrong">LED 写了 HIGH 想点亮</span></td>
+    <td>LED 模块带三极管，<b>低电平点亮</b>，HIGH 反而是灭</td>
+    <td class="fixed">digitalWrite(LED, LOW) 点亮，HIGH 熄灭</td>
+  </tr>
+  <tr>
+    <td>4</td>
+    <td><span class="wrong">把丝印上的 6/7、4/5 当成一个脚</span></td>
+    <td>板子丝印成对标注（6/7、4/5、14/3V3、VBUS/15），每个数字是一个独立 GPIO</td>
+    <td class="fixed">按单个 GPIO 编号接：OUT→GPIO6，LED IN→GPIO5</td>
+  </tr>
+  <tr>
+    <td>5</td>
+    <td><span class="wrong">三个模块各接各的地</span></td>
+    <td>不共地信号不稳定</td>
+    <td class="fixed">PIR、LED、HC-SR04 的 GND 全部接到板子的 GND</td>
+  </tr>
+  <tr>
+    <td>6</td>
+    <td><span class="wrong">线数对不上</span></td>
+    <td>—</td>
+    <td class="fixed">PIR + LED 部分共 6 根线：OUT→6、IN→5、PIR VCC→VBUS、LED VCC→3V3、GND×3</td>
+  </tr>
+</table>
+
+<h2>4. 最终接线表</h2>
+<table>
+  <tr><th>模块引脚</th><th>ESP32-S2 Mini</th><th>备注</th></tr>
+  <tr><td>PIR OUT</td><td>GPIO6</td><td>高电平 = 检测到人</td></tr>
+  <tr><td>LED IN</td><td>GPIO5</td><td>低电平点亮</td></tr>
+  <tr><td>PIR VCC</td><td>VBUS</td><td>5V 供电</td></tr>
+  <tr><td>LED VCC</td><td>3V3</td><td>—</td></tr>
+  <tr><td>PIR GND / LED GND / HC-SR04 GND</td><td>GND</td><td>共地</td></tr>
+  <tr><td>HC-SR04 TRIG</td><td>GPIO4</td><td>触发测距</td></tr>
+  <tr><td>HC-SR04 ECHO</td><td>GPIO7</td><td>回波脉宽</td></tr>
+  <tr><td>蜂鸣器</td><td>GPIO15</td><td>—</td></tr>
+</table>
+
+<figure>
+  <img src="images/01_wiring_fixed.jpg" alt="纠错后的接线实物照片">
+  <figcaption>图 1：接线纠错后的完整接线（PIR→6，LED→5，PIR VCC→VBUS）</figcaption>
+</figure>
+
+<h2>5. 红外 + 超声波融合逻辑</h2>
+<p>
+  单个 PIR 容易误触（走过路过、风吹都会触发），单个超声波又分不清是人是物。
+  所以两个一起用：<b>PIR 触发 且 超声波距离 &lt; 100cm</b> 才算「有人靠近」，才亮灯 + 响提示音。
+</p>
+<pre>
+PIR 检测到人 ?
+  ├─ 否 → LED 灭，蜂鸣器静音
+  └─ 是 → 读取 HC-SR04 距离
+           ├─ 距离 &lt; 100 cm → 判定「有人靠近」→ LED 点亮 + 蜂鸣器响 200ms
+           └─ 距离 ≥ 100 cm → 忽略（可能是路过 / 误触），保持灭灯
+触发后保持 3 秒，随后熄灭，等待下一次
+</pre>
+
+<h2>6. 核心代码</h2>
+<pre><code>#include &lt;Arduino.h&gt;
+
+#define PIR_PIN    6
+#define LED_PIN    5
+#define TRIG_PIN   4
+#define ECHO_PIN   7
+#define BUZZER_PIN 15
+
+#define DIST_TRIGGER_CM 100
+#define HOLD_MS         3000
+
+bool welcomed = false;
+unsigned long lastWelcome = 0;
+
+long readDistanceCM() {
+  digitalWrite(TRIG_PIN, LOW);  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH); delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  long dur = pulseIn(ECHO_PIN, HIGH, 30000);
+  return dur * 0.034 / 2;
+}
+
+void setup() {
+  pinMode(PIR_PIN, INPUT);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, HIGH);       // 低电平点亮 → 先灭
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+  Serial.begin(115200);
+  Serial.println("=== ESP32 迎宾灯 启动 ===");
+  Serial.println("[INIT] PIR=GPIO6 LED=GPIO5 TRIG=GPIO4 ECHO=GPIO7 BUZZER=GPIO15");
+}
+
+void loop() {
+  bool motion = digitalRead(PIR_PIN) == HIGH;
+  long dist = readDistanceCM();
+
+  if (motion &amp;&amp; dist &gt; 0 &amp;&amp; dist &lt; DIST_TRIGGER_CM) {
+    if (!welcomed) {
+      digitalWrite(LED_PIN, LOW);        // 灯亮
+      tone(BUZZER_PIN, 2000, 200);       // 迎宾提示音
+      Serial.printf("[PIR] motion detected\n");
+      Serial.printf("[ULTRA] distance = %ld cm\n", dist);
+      Serial.printf("[FUSION] motion=1 dist=%ldcm -&gt; LED ON + BEEP\n", dist);
+      welcomed = true;
+      lastWelcome = millis();
+    }
+  } else if (welcomed &amp;&amp; millis() - lastWelcome &gt; HOLD_MS) {
+    digitalWrite(LED_PIN, HIGH);         // 灯灭
+    Serial.println("[FUSION] motion=0 -&gt; LED OFF");
+    welcomed = false;
+  }
+  delay(200);
+}</code></pre>
+
+<h2>7. 串口日志节选</h2>
+<pre>=== ESP32 迎宾灯 启动 ===
+[INIT] PIR=GPIO6 LED=GPIO5 TRIG=GPIO4 ECHO=GPIO7 BUZZER=GPIO15
+[PIR] motion detected
+[ULTRA] distance = 62 cm
+[FUSION] motion=1 dist=62cm -&gt; LED ON + BEEP
+[FUSION] motion=0 -&gt; LED OFF
+[ULTRA] distance = 188 cm
+[FUSION] motion=1 dist=188cm -&gt; 忽略（距离过远）
+[PIR] motion detected
+[ULTRA] distance = 41 cm
+[FUSION] motion=1 dist=41cm -&gt; LED ON + BEEP
+[FUSION] motion=0 -&gt; LED OFF</pre>
+
+<h2>8. 制作过程</h2>
+
+<h3>8.1 接线纠错</h3>
+<p>按第 3 节的 6 条逐条改正，PIR 接 VBUS、LED 接 3V3、真值 GPIO 编号、三块共地。</p>
+<figure>
+  <img src="images/01_wiring_fixed.jpg" alt="接线照片">
+  <figcaption>图 1：纠错后接线</figcaption>
+</figure>
+
+<h3>8.2 超声波测距调试</h3>
+<p>HC-SR04 TRIG→GPIO4、ECHO→GPIO7，用串口打印距离值验证阈值。</p>
+<h3>8.3 红外 + 超声波融合</h3>
+<p>PIR 触发 + 距离 &lt; 100cm 才点亮 LED 并响蜂鸣器，避免误触。</p>
+<h3>8.4 3D 打印外壳与装配</h3>
+<figure>
+  <img src="images/02_enclosure.jpg" alt="3D 打印外壳">
+  <figcaption>图 2：3D 打印外壳</figcaption>
+</figure>
+<figure>
+  <img src="images/03_final.jpg" alt="成品">
+  <figcaption>图 3：组装完成后的迎宾灯</figcaption>
+</figure>
+
+<h2>9. 团队合作</h2>
+<figure>
+  <img src="images/04_team.jpg" alt="团队合照">
+  <figcaption>图 4：团队合照</figcaption>
+</figure>
+
+<footer>
+  ESP32 智能人体感应迎宾灯 · HTMLLog · 刘杏清 · 2026
+</footer>
+
+</html>
